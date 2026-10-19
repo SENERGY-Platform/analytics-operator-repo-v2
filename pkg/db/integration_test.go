@@ -605,6 +605,151 @@ func TestIntegrationUpdate(t *testing.T) {
 	})
 }
 
+func TestIntegrationSourceRepository(t *testing.T) {
+	repo, coll := testRepo(t)
+	auth := userToken(t, "user-a")
+	text := func(s string) *string { return &s }
+	const repository = "SENERGY-Platform/automatic_heating"
+
+	id, err := repo.InsertOperator(t.Context(), lib.Operator{Name: "alpha", UserId: "user-a", SourceRepository: text(repository)})
+	if err != nil {
+		t.Fatalf("insert: %v", err)
+	}
+	if _, err = repo.InsertOperator(t.Context(), lib.Operator{Name: "bravo", UserId: "user-a"}); err != nil {
+		t.Fatalf("insert without the field: %v", err)
+	}
+	if _, err = repo.InsertOperator(t.Context(), lib.Operator{Name: "charlie", UserId: "user-a", SourceRepository: text("")}); err != nil {
+		t.Fatalf("insert with an empty field: %v", err)
+	}
+	// The helpers answer "-" for a document without the field.
+	source := func(t *testing.T, name string) string {
+		t.Helper()
+		resp, err := repo.All(t.Context(), "user-a", false, map[string][]string{}, auth)
+		if err != nil {
+			t.Fatalf("list: %v", err)
+		}
+		for _, op := range resp.Operators {
+			if op.Name == name {
+				if op.SourceRepository == nil {
+					return "-"
+				}
+				return *op.SourceRepository
+			}
+		}
+		t.Fatalf("%q is not listed", name)
+		return ""
+	}
+	found := func(t *testing.T) string {
+		t.Helper()
+		op, err := repo.FindOperator(t.Context(), id, auth)
+		if err != nil {
+			t.Fatalf("find: %v", err)
+		}
+		if op.SourceRepository == nil {
+			return "-"
+		}
+		return *op.SourceRepository
+	}
+	stored := func(t *testing.T) bson.M {
+		t.Helper()
+		var raw bson.M
+		if err := coll.FindOne(t.Context(), bson.M{"_id": mustObjectID(t, id)}).Decode(&raw); err != nil {
+			t.Fatalf("read raw: %v", err)
+		}
+		return raw
+	}
+
+	t.Run("insert stores it and both reads return it", func(t *testing.T) {
+		if got := found(t); got != repository {
+			t.Errorf("find = %q, want %q", got, repository)
+		}
+		if got := source(t, "alpha"); got != repository {
+			t.Errorf("listing = %q, want %q", got, repository)
+		}
+		for _, name := range []string{"bravo", "charlie"} {
+			if got := source(t, name); got != "-" {
+				t.Errorf("listing of %s = %q, want the field absent", name, got)
+			}
+			var raw bson.M
+			if err := coll.FindOne(t.Context(), bson.M{"name": name}).Decode(&raw); err != nil {
+				t.Fatalf("read raw: %v", err)
+			}
+			if _, ok := raw["source_repository"]; ok {
+				t.Errorf("document of %s = %v, want the unset field left out", name, raw)
+			}
+		}
+	})
+
+	t.Run("update changes it", func(t *testing.T) {
+		if err := repo.UpdateOperator(t.Context(), id, lib.Operator{Name: "alpha", SourceRepository: text("SENERGY-Platform/other")}, auth); err != nil {
+			t.Fatalf("update: %v", err)
+		}
+		if got := found(t); got != "SENERGY-Platform/other" {
+			t.Errorf("find = %q, want SENERGY-Platform/other", got)
+		}
+	})
+
+	t.Run("update without it leaves it", func(t *testing.T) {
+		if err := repo.UpdateOperator(t.Context(), id, lib.Operator{Name: "alpha renamed"}, auth); err != nil {
+			t.Fatalf("update: %v", err)
+		}
+		if got := found(t); got != "SENERGY-Platform/other" {
+			t.Errorf("find = %q, want it unchanged", got)
+		}
+		if got := source(t, "alpha renamed"); got != "SENERGY-Platform/other" {
+			t.Errorf("listing = %q, want it unchanged", got)
+		}
+	})
+
+	t.Run("update with an empty value clears it", func(t *testing.T) {
+		if err := repo.UpdateOperator(t.Context(), id, lib.Operator{Name: "alpha", SourceRepository: text("")}, auth); err != nil {
+			t.Fatalf("update: %v", err)
+		}
+		if got := found(t); got != "-" {
+			t.Errorf("find = %q, want the field absent", got)
+		}
+		if _, ok := stored(t)["source_repository"]; ok {
+			t.Errorf("document = %v, want the field removed", stored(t))
+		}
+	})
+
+	t.Run("update sets it on an operator that had none", func(t *testing.T) {
+		if err := repo.UpdateOperator(t.Context(), id, lib.Operator{Name: "alpha", SourceRepository: text(repository)}, auth); err != nil {
+			t.Fatalf("update: %v", err)
+		}
+		if got := found(t); got != repository {
+			t.Errorf("find = %q, want %q", got, repository)
+		}
+	})
+
+	t.Run("an operator with versions keeps the field writable", func(t *testing.T) {
+		if _, err := repo.PutOperatorVersion(t.Context(), id, lib.OperatorVersion{Version: "v1.0.0", Image: "img:1"}, auth); err != nil {
+			t.Fatalf("put version: %v", err)
+		}
+		if got := found(t); got != repository {
+			t.Errorf("find after a version put = %q, want %q", got, repository)
+		}
+		if err := repo.UpdateOperator(t.Context(), id, lib.Operator{Name: "alpha"}, auth); err != nil {
+			t.Fatalf("update without the field: %v", err)
+		}
+		if got := found(t); got != repository {
+			t.Errorf("find after an update without the field = %q, want it unchanged", got)
+		}
+		if err := repo.UpdateOperator(t.Context(), id, lib.Operator{Name: "alpha", SourceRepository: text("SENERGY-Platform/third")}, auth); err != nil {
+			t.Fatalf("update: %v", err)
+		}
+		if got := found(t); got != "SENERGY-Platform/third" {
+			t.Errorf("find = %q, want SENERGY-Platform/third", got)
+		}
+		if err := repo.UpdateOperator(t.Context(), id, lib.Operator{Name: "alpha", SourceRepository: text("")}, auth); err != nil {
+			t.Fatalf("clear: %v", err)
+		}
+		if got := found(t); got != "-" {
+			t.Errorf("find after clear = %q, want the field absent", got)
+		}
+	})
+}
+
 func mustObjectID(t *testing.T, id string) bson.ObjectID {
 	t.Helper()
 	objID, err := objectID(id)

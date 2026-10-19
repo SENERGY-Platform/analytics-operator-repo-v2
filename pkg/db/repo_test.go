@@ -19,6 +19,7 @@ package db
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -261,5 +262,33 @@ func TestOwnerHasFullPermissionsAgreesWithSetDefaultPermissions(t *testing.T) {
 	SetDefaultPermissions(lib.Operator{UserId: "user-a"}, perms)
 	if !ownerHasFullPermissions(resourceWith(perms.UserPermissions), "user-a") {
 		t.Error("what SetDefaultPermissions writes is not recognised as complete")
+	}
+}
+
+func TestSourceRepositoryUpdate(t *testing.T) {
+	text := func(s string) *string { return &s }
+	tests := []struct {
+		name       string
+		repository *string
+		wantSet    bson.M
+		wantUnset  []string
+	}{
+		// The web-ui does not know the field and sends updates without it.
+		{"not given leaves the stored value alone", nil, bson.M{"name": "alpha"}, nil},
+		{"a value is set", text("SENERGY-Platform/automatic_heating"), bson.M{"name": "alpha", "source_repository": "SENERGY-Platform/automatic_heating"}, nil},
+		{"empty clears it", text(""), bson.M{"name": "alpha"}, []string{"source_repository"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			set := bson.M{"name": "alpha"}
+			unset := sourceRepositoryUpdate(set, tc.repository)
+			// bson.M prints in map order, so compare the values, not their text.
+			if !reflect.DeepEqual(set, tc.wantSet) {
+				t.Errorf("set = %v, want %v", set, tc.wantSet)
+			}
+			if !reflect.DeepEqual(unset, tc.wantUnset) {
+				t.Errorf("unset = %v, want %v", unset, tc.wantUnset)
+			}
+		})
 	}
 }

@@ -74,7 +74,7 @@ take over. After every version write and every update, the operator's `image`,
 ## Updating an operator that has versions
 
 `POST /operator/{id}` keeps working for metadata (name, description, deployment
-type, cost, pub).
+type, cost, pub, source repository).
 
 - `versions` in the body is ignored, on create and on update. Clients that send
   the whole GET result back therefore do not change the list.
@@ -83,6 +83,24 @@ type, cost, pub).
   so emptying the ports is refused instead of being dropped silently.
 - An operator without versions behaves exactly as before: the body's values are
   written.
+
+## Source repository
+
+`source_repository` on the operator names the GitHub repository the operator is built
+from, written `owner/repo`, for example `SENERGY-Platform/automatic_heating`. It is
+optional; empty means not set. A registration job reads it to derive versions from the
+repository and writes them through `PUT /operator/{id}/versions/{version}`. This service
+only stores the value and does not contact GitHub.
+
+- Create and update accept an empty value or one that matches
+  `^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$`; anything else is a 400.
+  `.` and `..` are refused as repository names, as GitHub does.
+- Unlike the other metadata, an update **without** the field leaves the stored value as it
+  is, because clients that do not know the field send the operator back without it.
+  `"source_repository": null` counts as absent. An update with `"source_repository": ""`
+  clears it, and the field is then left out of reads.
+- Whoever has write permission on the operator may set it; there is no separate check.
+- Version writes do not touch it.
 
 ## Concurrent writes
 

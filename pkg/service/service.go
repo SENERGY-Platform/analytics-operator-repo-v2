@@ -94,12 +94,26 @@ func newPermissionsClient(ctx context.Context, url string) (permV2Client.Client,
 	return permV2Client.New(url), nil
 }
 
+// validateSourceRepository checks the value only when the body carries one.
+func validateSourceRepository(operator lib.Operator) error {
+	if operator.SourceRepository == nil {
+		return nil
+	}
+	return lib.ValidateSourceRepository(*operator.SourceRepository)
+}
+
 func (s *Service) CreateOperator(ctx context.Context, operator lib.Operator, userId string) (id string, err error) {
+	if err = validateSourceRepository(operator); err != nil {
+		return "", err
+	}
 	operator.UserId = userId
 	return s.dbRepo.InsertOperator(ctx, operator)
 }
 
 func (s *Service) UpdateOperator(ctx context.Context, id string, operator lib.Operator, auth string) (err error) {
+	if err = validateSourceRepository(operator); err != nil {
+		return err
+	}
 	return s.dbRepo.UpdateOperator(ctx, id, operator, auth)
 }
 

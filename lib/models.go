@@ -48,6 +48,9 @@ type Operator struct {
 	Versions       []OperatorVersion `bson:"versions,omitempty" json:"versions,omitempty"`
 	DateCreated    time.Time         `bson:"dateCreated,omitempty" json:"dateCreated,omitempty"`
 	DateUpdated    time.Time         `bson:"dateUpdated,omitempty" json:"dateUpdated,omitempty"`
+	// SourceRepository is the GitHub repository, owner/repo, a registration job derives versions from.
+	// On update, an absent field leaves the stored value alone and "" clears it.
+	SourceRepository *string `bson:"source_repository,omitempty" json:"source_repository,omitempty"`
 }
 
 // OperatorVersion is one release of an operator. Operator.Version stays the revision counter

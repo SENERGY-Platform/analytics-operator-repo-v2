@@ -149,7 +149,7 @@
         },
         "/operator/": {
             "put": {
-                "description": "Stores an operator. The versions field of the body is ignored; versions are stored through /operator/{id}/versions/{version}.",
+                "description": "Stores an operator. The versions field of the body is ignored; versions are stored through /operator/{id}/versions/{version}. source_repository, when set, must look like owner/repo, otherwise 400.",
                 "consumes": [
                     "application/json"
                 ],
@@ -246,7 +246,7 @@
                 }
             },
             "post": {
-                "description": "Validates and updates an operator. For an operator with versions, image, inputs, outputs and config_values must equal those of the newest version or be empty; they are always taken from the newest version, and a different value is refused with 400. The versions field of the body is ignored. Answers 409 when the operator was changed concurrently; the request can be repeated.",
+                "description": "Validates and updates an operator. For an operator with versions, image, inputs, outputs and config_values must equal those of the newest version or be empty; they are always taken from the newest version, and a different value is refused with 400. The versions field of the body is ignored. source_repository, when set, must look like owner/repo, otherwise 400; a body without it leaves the stored value as it is, and an empty string clears it. Answers 409 when the operator was changed concurrently; the request can be repeated.",
                 "consumes": [
                     "application/json"
                 ],
@@ -630,6 +630,10 @@
                 },
                 "pub": {
                     "type": "boolean"
+                },
+                "source_repository": {
+                    "description": "SourceRepository is the GitHub repository, owner/repo, a registration job derives versions from.\nOn update, an absent field leaves the stored value alone and \"\" clears it.",
+                    "type": "string"
                 },
                 "userId": {
                     "type": "string"

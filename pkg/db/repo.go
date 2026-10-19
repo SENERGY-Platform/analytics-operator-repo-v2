@@ -147,6 +147,10 @@ func (r *MongoRepo) InsertOperator(ctx context.Context, operator lib.Operator) (
 	}
 	// Versions are written only through PutOperatorVersion, which validates them.
 	operator.Versions = nil
+	// An empty value means not set; the field stays out of the document then.
+	if operator.SourceRepository != nil && *operator.SourceRepository == "" {
+		operator.SourceRepository = nil
+	}
 	// Without the cancellation, with the trace: a client that hangs up mid-write
 	// would otherwise leave the document in place and the permission entry unwritten.
 	writeCtx := context.WithoutCancel(ctx)
@@ -277,15 +281,30 @@ func (r *MongoRepo) applyUpdate(ctx context.Context, objId bson.ObjectID, stored
 		"config_values":  operator.Config,
 		"dateUpdated":    time.Now(),
 	}
+	unset := sourceRepositoryUpdate(set, operator.SourceRepository)
 	// The body's versions are never read: they are only written by PutOperatorVersion.
 	if newest, ok := lib.NewestVersion(stored.Versions); ok {
 		if err := lib.CheckTopLevel(operator, newest); err != nil {
 			return err
 		}
 		setNewestVersion(set, newest)
-		return r.writeIf(ctx, bson.M{"_id": objId, "version": stored.Version}, set)
+		return r.writeIf(ctx, bson.M{"_id": objId, "version": stored.Version}, set, unset...)
 	}
-	return r.writeIf(ctx, bson.M{"_id": objId, "versions.0": bson.M{"$exists": false}}, set)
+	return r.writeIf(ctx, bson.M{"_id": objId, "versions.0": bson.M{"$exists": false}}, set, unset...)
+}
+
+// sourceRepositoryUpdate adds the source repository to set when the body gave one, and returns the
+// fields to unset when it gave "". A body without it, as the web-ui sends, leaves the stored value
+// alone; clearing removes the field so that reads omit it.
+func sourceRepositoryUpdate(set bson.M, repository *string) (unset []string) {
+	switch {
+	case repository == nil:
+		return nil
+	case *repository == "":
+		return []string{"source_repository"}
+	}
+	set["source_repository"] = *repository
+	return nil
 }
 
 // PutOperatorVersion adds the version or replaces the one with the same label, and moves the
@@ -389,9 +408,17 @@ func (r *MongoRepo) findStored(ctx context.Context, objId bson.ObjectID) (operat
 // writeIf applies set and increments the revision if the document still matches filter. A nil
 // revision in filter matches a document without the field. Like the other writes it ignores the
 // client's cancellation.
-func (r *MongoRepo) writeIf(ctx context.Context, filter bson.M, set bson.M) error {
+func (r *MongoRepo) writeIf(ctx context.Context, filter bson.M, set bson.M, unset ...string) error {
 	ctx = context.WithoutCancel(ctx)
-	res, err := r.coll.UpdateOne(ctx, filter, bson.M{"$set": set, "$inc": bson.M{"version": 1}})
+	update := bson.M{"$set": set, "$inc": bson.M{"version": 1}}
+	if len(unset) > 0 {
+		fields := bson.M{}
+		for _, field := range unset {
+			fields[field] = ""
+		}
+		update["$unset"] = fields
+	}
+	res, err := r.coll.UpdateOne(ctx, filter, update)
 	if err != nil {
 		return err
 	}

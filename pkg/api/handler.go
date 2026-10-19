@@ -82,7 +82,7 @@ func getOperator(srv service.Service) (string, string, gin.HandlerFunc) {
 
 // putOperator godoc
 // @Summary Create operator
-// @Description	Stores an operator. The versions field of the body is ignored; versions are stored through /operator/{id}/versions/{version}.
+// @Description	Stores an operator. The versions field of the body is ignored; versions are stored through /operator/{id}/versions/{version}. source_repository, when set, must look like owner/repo, otherwise 400.
 // @Tags Operator
 // @Param operator body lib.Operator true "Create operator"
 // @Accept json
@@ -118,7 +118,7 @@ func putOperatorHandler(create operatorCreator) gin.HandlerFunc {
 
 // postOperator godoc
 // @Summary Update operator
-// @Description	Validates and updates an operator. For an operator with versions, image, inputs, outputs and config_values must equal those of the newest version or be empty; they are always taken from the newest version, and a different value is refused with 400. The versions field of the body is ignored. Answers 409 when the operator was changed concurrently; the request can be repeated.
+// @Description	Validates and updates an operator. For an operator with versions, image, inputs, outputs and config_values must equal those of the newest version or be empty; they are always taken from the newest version, and a different value is refused with 400. The versions field of the body is ignored. source_repository, when set, must look like owner/repo, otherwise 400; a body without it leaves the stored value as it is, and an empty string clears it. Answers 409 when the operator was changed concurrently; the request can be repeated.
 // @Tags Operator
 // @Accept json
 // @Param id path string true "Operator ID"
