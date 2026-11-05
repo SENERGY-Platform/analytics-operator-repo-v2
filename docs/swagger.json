@@ -376,6 +376,71 @@
                 }
             }
         },
+        "/operator/{id}/owner": {
+            "put": {
+                "description": "Administrators only. Moves the operator to another owner; the id stays. The new owner gets read, write, execute and administrate in permissions-v2 and every other entry stays as stored, then the stored owner changes. Nothing else in the operator changes, neither dateUpdated nor the revision counter nor the versions. owner must not be empty or have surrounding whitespace. An operator without a permissions entry is refused with 500 and left alone. Answers with the operator as GET returns it; a repeat is safe and completes a move that failed halfway.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Operator"
+                ],
+                "summary": "Set operator owner",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Operator ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "New owner",
+                        "name": "owner",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/lib.OwnerCommand"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/lib.Operator"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
         "/operator/{id}/versions/{version}": {
             "put": {
                 "description": "Adds a version to an operator or replaces the version with the same label; deprecating a version is the same call with deprecated set. The label is vMAJOR.MINOR.PATCH, the image is required and may belong to one version of the operator only. The top-level image, inputs, outputs and config_values of the operator follow the highest version that is not deprecated, or the highest overall when all are. The first version turns an operator without versions into one with versions. The label in the path wins; a different non-empty version in the body is refused with 400. Answers 201 when the label is new and 200 when it replaced a version, and 409 when the operator was changed concurrently; the request can be repeated.",
@@ -699,6 +764,14 @@
                     }
                 },
                 "version": {
+                    "type": "string"
+                }
+            }
+        },
+        "lib.OwnerCommand": {
+            "type": "object",
+            "properties": {
+                "owner": {
                     "type": "string"
                 }
             }

@@ -211,6 +211,56 @@ func putOperatorVersionHandler(put versionPutter) gin.HandlerFunc {
 	}
 }
 
+// putOperatorOwner godoc
+// @Summary Set operator owner
+// @Description	Administrators only. Moves the operator to another owner; the id stays. The new owner gets read, write, execute and administrate in permissions-v2 and every other entry stays as stored, then the stored owner changes. Nothing else in the operator changes, neither dateUpdated nor the revision counter nor the versions. owner must not be empty or have surrounding whitespace. An operator without a permissions entry is refused with 500 and left alone. Answers with the operator as GET returns it; a repeat is safe and completes a move that failed halfway.
+// @Tags Operator
+// @Accept json
+// @Produce json
+// @Param id path string true "Operator ID"
+// @Param owner body lib.OwnerCommand true "New owner"
+// @Success	200 {object} lib.Operator
+// @Failure	400 {string} str
+// @Failure	403 {string} str
+// @Failure	404 {string} str
+// @Failure	500 {string} str
+// @Router /operator/{id}/owner [put]
+func putOperatorOwner(srv service.Service) (string, string, gin.HandlerFunc) {
+	return http.MethodPut, "/operator/:id/owner", putOperatorOwnerHandler(srv.SetOperatorOwner)
+}
+
+// ownerSetter is the part of the service the owner handler calls.
+type ownerSetter func(ctx context.Context, id string, owner string) (lib.Operator, error)
+
+// putOperatorOwnerHandler checks the admin role before it reads the body, so that a caller without
+// it learns nothing about the id or the body.
+func putOperatorOwnerHandler(set ownerSetter) gin.HandlerFunc {
+	return func(gc *gin.Context) {
+		if !isAdmin(gc) {
+			err := fmt.Errorf("%w: setting the owner needs the admin role", lib.ErrMissingRights)
+			logError(gc.Request.Context(), "error setting operator owner", err)
+			_ = gc.Error(err)
+			return
+		}
+		var request lib.OwnerCommand
+		if err := gc.ShouldBindJSON(&request); err != nil {
+			util.Logger.WarnContext(gc.Request.Context(), "error setting operator owner", "error", err)
+			_ = gc.Error(fmt.Errorf("%w: malformed request body", lib.ErrInvalidInput))
+			return
+		}
+		id := gc.Param("id")
+		operator, err := set(gc.Request.Context(), id, request.Owner)
+		if err != nil {
+			logError(gc.Request.Context(), "error setting operator owner", err)
+			_ = gc.Error(safeError(err))
+			return
+		}
+		util.Logger.WarnContext(gc.Request.Context(), "moved an operator to another owner",
+			"operator_id", id, "owner", request.Owner, "user_id", gc.GetString(UserIdKey))
+		gc.JSON(http.StatusOK, operator)
+	}
+}
+
 // deleteOperatorVersion godoc
 // @Summary Delete operator version
 // @Description	Removes one version of an operator; needs write permission. The top-level image, inputs, outputs and config_values move to the newest version left. The only version of an operator cannot be removed (400); delete the operator instead. Refused with 409 and the usage in the body while flows pin the label or pipelines run the version's image, unless an administrator passes force. Answers 502 when the flow repository or the pipeline registry cannot be asked, and 409 without a body when the operator was changed concurrently; nothing is deleted then and the request can be repeated.

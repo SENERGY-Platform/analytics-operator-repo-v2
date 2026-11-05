@@ -46,6 +46,7 @@ type OperatorRepository interface {
 	DeleteOperators(ctx context.Context, ids []string, auth string) (err error)
 	All(ctx context.Context, userId string, admin bool, args map[string][]string, auth string) (response lib.OperatorResponse, err error)
 	FindOperator(ctx context.Context, id string, auth string) (flow lib.Operator, err error)
+	SetOperatorOwner(ctx context.Context, id string, owner string) (operator lib.Operator, err error)
 }
 
 type MongoRepo struct {
@@ -538,6 +539,64 @@ func (r *MongoRepo) FindOperator(ctx context.Context, id string, auth string) (o
 		return operator, notFound(err)
 	}
 	return
+}
+
+// SetOperatorOwner moves the operator to owner. The permissions-v2 entry is written first, because
+// ValidateOperatorPermissions gives the document's owner full rights at startup: rights without a
+// matching document owner are the safe state to stop in, and a repeat completes the move. An
+// operator without an entry is refused, since the reconciliation deletes such a document or it is
+// being created right now. Only userId is written: dateUpdated and the revision counter stay, as
+// the move is no change of content. Permissions are written back without a version check, so a
+// permission edit made in between is lost.
+func (r *MongoRepo) SetOperatorOwner(ctx context.Context, id string, owner string) (operator lib.Operator, err error) {
+	objId, err := objectID(id)
+	if err != nil {
+		return operator, err
+	}
+	stored, err := r.findStored(ctx, objId)
+	if err != nil {
+		return operator, err
+	}
+
+	// Without the cancellation: a client that hangs up must not stop between the two writes.
+	writeCtx := context.WithoutCancel(ctx)
+	resource, err, _ := r.perm.GetResourceContext(writeCtx, permV2Client.InternalAdminToken, PermV2InstanceTopic, id)
+	if err != nil {
+		return operator, fmt.Errorf("read permissions of operator %s: %w", id, err)
+	}
+	if permissions, changed := withFullRights(resource.ResourcePermissions, owner); changed {
+		if _, err, _ = r.perm.SetPermissionContext(writeCtx, permV2Client.InternalAdminToken, PermV2InstanceTopic, id, permissions); err != nil {
+			return operator, fmt.Errorf("write permissions of operator %s: %w", id, err)
+		}
+	}
+
+	if stored.UserId != owner {
+		res, err := r.coll.UpdateOne(writeCtx, bson.M{"_id": objId}, bson.M{"$set": bson.M{"userId": owner}})
+		if err != nil {
+			return operator, err
+		}
+		if res.MatchedCount == 0 {
+			return operator, lib.ErrNotFound
+		}
+	}
+	return r.findStored(ctx, objId)
+}
+
+// withFullRights returns permissions with owner holding read, write, execute and administrate, and
+// whether that differs from what was stored. Every other entry is kept as it is; the input is not
+// modified.
+func withFullRights(permissions permV2Client.ResourcePermissions, owner string) (permV2Client.ResourcePermissions, bool) {
+	full := permV2Client.PermissionsMap{Read: true, Write: true, Execute: true, Administrate: true}
+	if permissions.UserPermissions[owner] == full {
+		return permissions, false
+	}
+	users := maps.Clone(permissions.UserPermissions)
+	if users == nil {
+		users = map[string]permV2Client.PermissionsMap{}
+	}
+	users[owner] = full
+	permissions.UserPermissions = users
+	return permissions, true
 }
 
 // ownerHasFullPermissions reports whether the owner already holds everything

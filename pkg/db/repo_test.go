@@ -292,3 +292,55 @@ func TestSourceRepositoryUpdate(t *testing.T) {
 		})
 	}
 }
+
+func TestWithFullRights(t *testing.T) {
+	readOnly := permV2Client.PermissionsMap{Read: true}
+	stored := permV2Client.ResourcePermissions{
+		UserPermissions:  map[string]permV2Client.PermissionsMap{"user-a": full(), "user-b": readOnly},
+		GroupPermissions: map[string]permV2Client.PermissionsMap{"group-1": readOnly},
+		RolePermissions:  map[string]permV2Model.PermissionsMap{"admin": full()},
+	}
+
+	t.Run("a new owner gets full rights and every other entry stays", func(t *testing.T) {
+		got, changed := withFullRights(stored, "content")
+		if !changed {
+			t.Fatal("changed = false, want true")
+		}
+		want := permV2Client.ResourcePermissions{
+			UserPermissions:  map[string]permV2Client.PermissionsMap{"user-a": full(), "user-b": readOnly, "content": full()},
+			GroupPermissions: stored.GroupPermissions,
+			RolePermissions:  stored.RolePermissions,
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("permissions = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("partial rights are completed", func(t *testing.T) {
+		got, changed := withFullRights(stored, "user-b")
+		if !changed || got.UserPermissions["user-b"] != full() {
+			t.Errorf("user-b = %+v, changed = %v, want full and changed", got.UserPermissions["user-b"], changed)
+		}
+	})
+
+	t.Run("an owner with full rights is left alone", func(t *testing.T) {
+		got, changed := withFullRights(stored, "user-a")
+		if changed || !reflect.DeepEqual(got, stored) {
+			t.Errorf("changed = %v, permissions = %+v, want the input back", changed, got)
+		}
+	})
+
+	t.Run("the input is not modified", func(t *testing.T) {
+		withFullRights(stored, "content")
+		if _, ok := stored.UserPermissions["content"]; ok {
+			t.Error("the stored map was written to")
+		}
+	})
+
+	t.Run("an entry without user permissions", func(t *testing.T) {
+		got, changed := withFullRights(permV2Client.ResourcePermissions{}, "content")
+		if !changed || got.UserPermissions["content"] != full() {
+			t.Errorf("permissions = %+v, changed = %v", got, changed)
+		}
+	})
+}

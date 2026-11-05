@@ -54,6 +54,9 @@ func New(ctx context.Context, srv service.Service, urlPrefix string, otelEndpoin
 	gin.SetMode(gin.ReleaseMode)
 	httpHandler := gin.New()
 	httpHandler.RedirectTrailingSlash = false
+	// A GET on a path that only has another method answers 405: clients probe for the owner route
+	// that way, and a 404 would look like a service version without it.
+	httpHandler.HandleMethodNotAllowed = true
 	httpHandler.Use(cors.New(cors.Config{
 		AllowOrigins:     []string{"*"},
 		AllowMethods:     []string{"GET", "POST", "DELETE", "OPTIONS", "PUT"},

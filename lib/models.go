@@ -32,6 +32,11 @@ type OperatorCreateResponse struct {
 	Id string `json:"_id"`
 }
 
+// OwnerCommand is the body of PUT /operator/{id}/owner.
+type OwnerCommand struct {
+	Owner string `json:"owner"`
+}
+
 type Operator struct {
 	Id             *bson.ObjectID    `bson:"_id,omitempty" json:"_id,omitempty"`
 	Name           string            `json:"name,omitempty" binding:"required"`

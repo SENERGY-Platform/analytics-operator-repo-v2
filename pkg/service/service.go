@@ -230,6 +230,15 @@ func (s *Service) DeleteOperatorVersion(ctx context.Context, id string, label st
 	return nil
 }
 
+// SetOperatorOwner moves an operator to another owner. The caller has to have checked that the user
+// is an administrator.
+func (s *Service) SetOperatorOwner(ctx context.Context, id string, owner string) (lib.Operator, error) {
+	if err := lib.ValidateOwner(owner); err != nil {
+		return lib.Operator{}, err
+	}
+	return s.dbRepo.SetOperatorOwner(ctx, id, owner)
+}
+
 func (s *Service) GetOperators(ctx context.Context, userId string, args map[string][]string, auth string) (response lib.OperatorResponse, err error) {
 	return s.dbRepo.All(ctx, userId, false, args, auth)
 }
