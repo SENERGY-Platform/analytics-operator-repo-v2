@@ -6,7 +6,7 @@ go 1.25.0
 // standard library is whatever the golang:1.26 tag resolves to on the day it is
 // built, which is nowhere in this repository; with it, that version is in the diff.
 // It is also what the vulns gate measures, so gate and artefact agree.
-toolchain go1.26.10
+toolchain go1.26.11
 
 require (
 	github.com/SENERGY-Platform/gin-middleware v0.14.2
