@@ -40,7 +40,7 @@ jobs:
           # gitleaks scans the commit range, which needs more than a shallow clone.
           fetch-depth: 0
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - name: format
