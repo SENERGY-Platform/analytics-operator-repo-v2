@@ -7,7 +7,7 @@ ENV GO111MODULE=on
 
 RUN CGO_ENABLED=0 GOOS=linux go build -o app main.go
 
-FROM alpine:3.24
+FROM alpine:3.25
 
 LABEL org.opencontainers.image.source=https://github.com/SENERGY-Platform/analytics-operator-repo-v2
 
